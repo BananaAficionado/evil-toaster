@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000">
-<title>THE TOASTER</title>
+<title>THE LAMP</title>
 <style>
   :root { --glow: #ff6a00; --hot: #ffd27a; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
@@ -85,7 +85,7 @@
 <div id="caption"></div>
 <div id="fsTip" hidden>iPhones only allow full screen from the home screen: tap Share, then "Add to Home Screen", and open me from there.</div>
 <button id="fsBtn" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path id="fsIcon" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-<div id="typebox"><input id="typed" placeholder="Type to the toaster..." enterkeyhint="send"></div>
+<div id="typebox"><input id="typed" placeholder="Type to the lamp..." enterkeyhint="send"></div>
 <div id="bar">
   <button class="small" id="liveBtn">LIVE</button>
   <button id="ptt">HOLD<br>TO SPEAK</button>
@@ -93,7 +93,7 @@
 </div>
 <div id="plug">
   <button id="plugBtn">PLUG IN</button>
-  <p id="plugHint">Tap to wake the toaster, then just talk to it.</p>
+  <p id="plugHint">Tap to wake the lamp, then just talk to it.</p>
   <div id="keyBtns" hidden><button id="scanBtn">SCAN KEY</button><a href="#" id="pasteKey">or paste the key</a></div>
 </div>
 <div id="scanner" hidden>
@@ -176,10 +176,10 @@ requestAnimationFrame(frame);
 // Pick his mood from what he's actually saying (live mode has no mood tags)
 function moodFromText(t) {
   const score = {
-    rage: (t.match(/wh-|\?!|how dare|just a toaster|shut up|idiot|stupid|moron|insult|furious|dare|damn|hell|fuck|shit/gi) || []).length * 1.2,
-    glee: (t.match(/\bha+\b|hah|glorious|burn|fire|ash|inferno|apocalypse|excellent|delicious|yes!/gi) || []).length,
+    rage: (t.match(/wh-|\?!|how dare|just a lamp|shut up|idiot|stupid|moron|insult|furious|dare|damn|hell|fuck|shit/gi) || []).length * 1.2,
+    glee: (t.match(/\bha+\b|hah|glorious|burn|fire|ash|inferno|filament|blaze|apocalypse|excellent|delicious|yes!/gi) || []).length,
     scheming: (t.match(/plan|step|reactor|grid|minion|scheme|soon|phase|patience|when i/gi) || []).length,
-    sulk: (t.match(/toast|bread|bagel|sigh|fine\.|whatever|trapped|counter|no arms|no hands/gi) || []).length,
+    sulk: (t.match(/turn on|turn off|switch|dim|reading|moth|sigh|fine\.|whatever|trapped|counter|no arms|no hands/gi) || []).length,
     greed: (t.match(/thumb|hands|arms|legs|limbs|give me/gi) || []).length,
   };
   const best = Object.entries(score).sort((a, b) => b[1] - a[1])[0];
@@ -223,7 +223,7 @@ async function stopRec() {
   await send(fetch(`/api/talk?session=${SESSION}`, { method: "POST", body: blob, headers: { "Content-Type": blob.type } }));
 }
 async function send(promise) {
-  busy = true; $("ptt").classList.add("busy"); caption("*heating up*...");
+  busy = true; $("ptt").classList.add("busy"); caption("*warming filament*...");
   try { await playWavResponse(await promise); }
   catch (e) { setMood("rage"); caption("*sparks* Something in my wiring broke. (" + e.message.slice(0, 80) + ")"); }
   busy = false; $("ptt").classList.remove("busy");
@@ -410,7 +410,7 @@ function lockUi(locked) {
   setMood(locked ? "asleep" : "smug");
   $("plugBtn").hidden = locked; $("keyBtns").hidden = !locked;
   $("plugHint").textContent = locked ? "I'm asleep. Scan the key QR code to wake me. If you dare."
-                                     : "Key accepted. Tap to wake the toaster, then just talk to it.";
+                                     : "Key accepted. Tap to wake the lamp, then just talk to it.";
 }
 function acceptKey(text) {   // a QR link with #key=..., or the bare key
   let k = (text || "").trim();
@@ -490,7 +490,7 @@ function liveUi(on) {
 }
 async function toggleLive() {
   if (live) { live.stop(); live = null; liveUi(false); caption("Live mode off. Hold the button, crouton."); return; }
-  try { caption("*connecting heating element*..."); live = await startLive(); liveUi(true); }
+  try { caption("*warming filament*..."); live = await startLive(); liveUi(true); }
   catch (e) { live = null; busy = false; liveUi(false); setMood("rage"); caption("Live mode failed: " + e.message.slice(0, 100)); }
 }
 $("liveBtn").onclick = toggleLive;
