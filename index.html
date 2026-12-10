@@ -265,11 +265,18 @@ async function startGeminiLive() {
   outIn.connect(dry).connect(analyser); toasterFxChain(outIn.connect(wet)).connect(analyser);
   // Input: mic -> worklet -> downsample to 16 kHz PCM16 -> base64 -> relay
   // No mic (denied, or a browser that blocks it)? Still connect: typing works, he still talks.
-  try { st.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
-  catch (e) { st.noMic = e.message || "no microphone"; }
   await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
   const tap = new AudioWorkletNode(ctx, "tap");
-  if (st.mic) { const mute = ctx.createGain(); mute.gain.value = 0; ctx.createMediaStreamSource(st.mic).connect(tap).connect(mute).connect(ctx.destination); }
+  st.getMic = async () => {
+    try {
+      st.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      st.noMic = "";
+      const mute = ctx.createGain(); mute.gain.value = 0; ctx.createMediaStreamSource(st.mic).connect(tap).connect(mute).connect(ctx.destination);
+      resumeAudio();
+      return true;
+    } catch (e) { st.noMic = e.name === "NotAllowedError" ? "blocked" : (e.message || "no microphone"); return false; }
+  };
+  await st.getMic();
   const ratio = ctx.sampleRate / 16000; let pend = [], pendLen = 0, carry = 0;
   tap.port.onmessage = (e) => {
     if (st.ws?.readyState !== 1 || !st.ready) return;
@@ -294,7 +301,11 @@ async function startGeminiLive() {
     for (let i = 0; i < pcm.length; i++) f[i] = pcm[i] / 32768;
     const buf = ctx.createBuffer(1, f.length, 24000); buf.copyToChannel(f, 0);
     const s = ctx.createBufferSource(); s.buffer = buf; s.connect(outIn);
-    const at = Math.max(ctx.currentTime + 0.03, st.playHead); s.start(at);
+    // A new line (or a late chunk) starts 250 ms ahead so network jitter doesn't chop it up.
+    const late = st.playHead < ctx.currentTime + 0.02;
+    if (late && st.playHead && ctx.currentTime - st.playHead < 0.6) dbg.underruns++;   // a gap mid-line, not between lines
+    const at = late ? ctx.currentTime + 0.25 : st.playHead; s.start(at);
+    dbg.chunks++;
     st.playHead = at + buf.duration; st.speakingUntil = st.playHead;
     st.sources.add(s); s.onended = () => st.sources.delete(s);
     lastActivity = Date.now();
@@ -311,7 +322,7 @@ async function startGeminiLive() {
       if (m.error) { setMood("rage"); caption("*sparks* " + m.error.slice(0, 140)); return; }
       if (m.setupComplete) {
         st.ready = true; busy = false; st.fails = 0;
-        caption(st.noMic ? "No microphone (" + st.noMic + "). Tap TYPE to talk to me, coward." : "");
+        caption(st.noMic ? micHelp(st.noMic) : ""); micUi(st);
         if (greet) ws.send(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text:
           "(You have just been plugged in and switched on. Announce yourself to whoever is in the room in one or two furious sentences.)" }] }], turnComplete: true } }));
         return;
@@ -459,6 +470,7 @@ async function startLive() {
 }
 function liveUi(on) {
   $("liveBtn").classList.toggle("on", on);
+  if (on && live?.kind === "gemini") return micUi(live);
   $("ptt").innerHTML = on ? "LISTENING<br>(TAP=MUTE)" : "HOLD<br>TO SPEAK";
   $("ptt").classList.toggle("rec", on);
 }
@@ -469,18 +481,52 @@ async function toggleLive() {
 }
 $("liveBtn").onclick = toggleLive;
 // In live mode the big button mutes/unmutes the mic instead of push-to-talk.
-ptt.addEventListener("click", () => {
+ptt.addEventListener("click", async () => {
+  resumeAudio();
   if (!live || live.kind !== "gemini") return;
-  live.muted = !live.muted; $("ptt").classList.toggle("rec", !live.muted);
-  $("ptt").innerHTML = live.muted ? "MUTED<br>(TAP)" : "LISTENING<br>(TAP=MUTE)";
+  if (live.noMic) {   // retry from inside a tap (some browsers only prompt then)
+    if (await live.getMic()) { caption("I can hear you now. Unfortunately."); } else caption(micHelp(live.noMic));
+    return micUi(live);
+  }
+  live.muted = !live.muted; micUi(live);
 });
+function micUi(st) {
+  $("ptt").classList.toggle("rec", !st.noMic && !st.muted);
+  $("ptt").innerHTML = st.noMic ? "NO MIC<br>(TAP)" : st.muted ? "MUTED<br>(TAP)" : "LISTENING<br>(TAP=MUTE)";
+}
+function micHelp(why) {
+  return why === "blocked"
+    ? "Microphone blocked. iPhone Settings > Apps > " + (/CriOS/.test(navigator.userAgent) ? "Chrome" : "Safari") + " > Microphone: on. Then tap NO MIC. Or tap TYPE."
+    : "No microphone (" + why + "). Tap NO MIC to retry, or TYPE to talk to me, coward.";
+}
+
+// iOS pauses Web Audio when permission prompts or the mic change its audio setup: restart it.
+function resumeAudio() { if (ctx && ctx.state !== "running" && ctx.state !== "closed") { dbg.resumes++; ctx.resume().catch(() => {}); } }
+document.addEventListener("touchend", resumeAudio, { passive: true });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) resumeAudio(); });
+setInterval(resumeAudio, 1000);
+
+// ?debug=1 shows audio/connection state on screen (for diagnosing on the phone)
+const dbg = { chunks: 0, underruns: 0, resumes: 0 };
+if (new URLSearchParams(location.search).get("debug") === "1") {
+  const d = document.createElement("div");
+  d.style.cssText = "position:fixed;top:4px;left:4px;z-index:99;font:11px monospace;color:#0f0;background:#000a;padding:4px;white-space:pre;pointer-events:none";
+  document.body.appendChild(d);
+  setInterval(() => { d.textContent =
+    `audio ${ctx?.state || "-"} ${ctx?.sampleRate || ""}Hz  session ${navigator.audioSession?.type || "n/a"}\n` +
+    `ws ${live?.ws?.readyState ?? "-"} ready ${!!live?.ready}  mic ${live ? (live.noMic || "ok") : "-"}\n` +
+    `chunks ${dbg.chunks} underruns ${dbg.underruns} resumes ${dbg.resumes}  buffer ${live && ctx ? Math.max(0, live.playHead - ctx.currentTime).toFixed(2) : 0}s`; }, 300);
+}
 
 // ---------------------------------------------------------------- start / idle
 $("plugBtn").onclick = async () => {
   // iOS only grants motion access from inside a tap, before any await: ask first.
   const motionPerm = typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function"
     ? DeviceMotionEvent.requestPermission().catch(() => "denied") : Promise.resolve("granted");
+  // iOS 16.4+: say up front that we play and record, so it doesn't switch modes (and glitch) mid-greeting.
+  try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch {}
   ctx = new (window.AudioContext || window.webkitAudioContext)();
+  ctx.onstatechange = resumeAudio;
   await ctx.resume();
   analyser = ctx.createAnalyser(); analyser.fftSize = 512; analyser.connect(ctx.destination);
   $("plug").style.display = "none";
