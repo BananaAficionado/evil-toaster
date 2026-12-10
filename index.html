@@ -39,13 +39,14 @@
   .small.on { border-color: var(--glow); color: var(--hot); }
   /* ---- disguise: "glowmate" smart lamp controller ---- */
   :root { --lamp: hsl(35 55% 72%); }
-  #plug { position: absolute; inset: 0; z-index: 5; background: #0f1115; color: #e8eaf0; overflow: auto;
+  #plug { position: absolute; inset: 0; z-index: 5; background: #0f1115; color: #e8eaf0; overflow: hidden; overscroll-behavior: none;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     padding: calc(18px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom));
     touch-action: manipulation; transition: filter .9s ease, opacity .5s ease, transform .9s ease; }
   #plug button { font-family: inherit; cursor: pointer; }
-  #pair, #ctrl { max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
-  #pair[hidden], #ctrl[hidden], #inferno[hidden], #scanner[hidden] { display: none !important; }
+  #pair, #perm, #ctrl { max-width: 440px; height: 100%; margin: 0 auto; display: flex; flex-direction: column;
+    gap: clamp(8px, 2vh, 16px); justify-content: center; }
+  #pair[hidden], #perm[hidden], #ctrl[hidden], #inferno[hidden], #scanner[hidden] { display: none !important; }
   .brand { font-size: 12px; letter-spacing: 3px; text-transform: uppercase; color: #8a90a0; font-weight: 700; }
   #plug h1 { margin: 4px 0 2px; font-size: 26px; font-weight: 700; letter-spacing: -.3px; }
   #plug header { display: flex; justify-content: space-between; align-items: center; }
@@ -55,7 +56,7 @@
     display: grid; place-items: center; transition: background .3s, box-shadow .3s, color .3s; }
   .power svg { width: 24px; height: 24px; }
   .power.on { background: var(--lamp); color: #15171c; box-shadow: 0 0 26px var(--lamp); }
-  #wheelWrap { position: relative; width: min(76vw, 300px); aspect-ratio: 1; margin: 8px auto 4px; }
+  #wheelWrap { position: relative; width: min(74vw, 300px, 36vh); aspect-ratio: 1; margin: 0 auto; flex: none; }
   #wheel { position: absolute; inset: 0; border-radius: 50%; touch-action: none;
     background: radial-gradient(circle, #fff 0%, #fff0 70%), conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
   #wheelKnob { position: absolute; width: 30px; height: 30px; border-radius: 50%; border: 3px solid #fff;
@@ -63,8 +64,8 @@
   #lampDot { position: absolute; inset: 34%; border-radius: 50%; background: #0f1115; display: grid; place-items: center;
     pointer-events: none; box-shadow: 0 0 0 6px #0f1115; }
   #lampDot svg { width: 46%; height: 46%; color: var(--lamp); filter: drop-shadow(0 0 10px var(--lamp)); transition: opacity .3s; }
-  .card { background: #171a21; border-radius: 18px; padding: 14px 16px; }
-  .row { display: flex; justify-content: space-between; font-size: 14px; color: #c8ccd6; margin-bottom: 12px; font-weight: 600; }
+  .card { background: #171a21; border-radius: 18px; padding: clamp(8px, 1.6vh, 14px) 16px; }
+  .row { display: flex; justify-content: space-between; font-size: 14px; color: #c8ccd6; margin-bottom: clamp(6px, 1.2vh, 12px); font-weight: 600; }
   .row span + span { color: #8a90a0; font-weight: 500; }
   #bri { width: 100%; accent-color: var(--lamp); height: 28px; }
   #swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
@@ -73,9 +74,20 @@
   #scenes button { flex: 1; padding: 11px 6px; border-radius: 12px; border: 1px solid #2a2f3a; background: #1d212a;
     color: #c8ccd6; font-size: 14px; font-weight: 600; }
   #scenes button.on { border-color: var(--lamp); color: #fff; box-shadow: inset 0 0 0 1px var(--lamp); }
-  #pair { min-height: 100%; justify-content: center; text-align: center; }
-  #pair p { color: #8a90a0; font-size: 15px; line-height: 1.45; margin: 0 auto; max-width: 300px; }
-  .pairArt { width: 150px; height: 150px; margin: 6px auto 4px; color: #4f7cff; }
+  #pair, #perm { text-align: center; }
+  #pair p, #perm p { color: #8a90a0; font-size: 15px; line-height: 1.45; margin: 0 auto; max-width: 320px; }
+  #permErr { color: #ff8a7a !important; }
+  .pairArt { width: min(150px, 22vh); height: min(150px, 22vh); margin: 0 auto; color: #4f7cff; flex: none; }
+  .primary { min-width: min(100%, 320px); align-self: center; }
+  @media (orientation: landscape) and (max-height: 700px) {
+    #ctrl { max-width: 920px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+      grid-template-rows: auto auto auto auto; column-gap: 28px; row-gap: 10px; align-content: center; }
+    #ctrl header { grid-column: 1 / -1; }
+    #wheelWrap { grid-column: 1; grid-row: 2 / span 3; width: min(40vw, 62vh); align-self: center; }
+    #ctrl .card { grid-column: 2; }
+    #plug h1 { font-size: 21px; }
+    #pair, #perm { max-width: 640px; }
+  }
   .primary { padding: 15px; border-radius: 14px; border: none; background: #4f7cff; color: #fff; font-size: 16px; font-weight: 600; }
   #pasteKey { color: #8a90a0; font-size: 14px; }
   #plug.burning { filter: sepia(1) saturate(3.5) brightness(.75) contrast(1.4); transform: scale(.985) rotate(-.4deg); }
@@ -117,18 +129,18 @@
       <stop offset="0" stop-color="#fff4c2"/><stop offset=".3" stop-color="#ffa040"/>
       <stop offset=".7" stop-color="#ff2a0a"/><stop offset="1" stop-color="#ff0000" stop-opacity="0"/>
     </radialGradient>
-    <filter id="haloBlur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
-    <clipPath id="eyeClip" clipPathUnits="userSpaceOnUse"><ellipse cx="0" cy="0" rx="74" ry="86"/></clipPath>
+    <radialGradient id="haloGrad"><stop offset=".55" stop-color="#ff2a0a" stop-opacity=".95"/><stop offset="1" stop-color="#ff2a0a" stop-opacity="0"/></radialGradient>
+    <clipPath id="eyeClip" clipPathUnits="userSpaceOnUse"><ellipse id="eyeClipE" cx="0" cy="0" rx="74" ry="86"/></clipPath>
   </defs>
   <g id="eyeL" transform="translate(112 250)"><g clip-path="url(#eyeClip)">
-    <ellipse rx="72.5" ry="84.5" fill="url(#sclera)"/>
-    <g id="irisL"><circle class="halo" r="52" fill="#ff2a0a" filter="url(#haloBlur)" opacity="0"/><circle r="41" fill="url(#iris)"/><circle class="hot" r="41" fill="url(#irisHot)" opacity="0"/><circle id="pupL" r="18" fill="#0b0000"/>
+    <ellipse class="sclera" rx="72.5" ry="84.5" fill="url(#sclera)"/>
+    <g id="irisL"><circle class="halo" r="60" fill="url(#haloGrad)" opacity="0"/><circle r="41" fill="url(#iris)"/><circle class="hot" r="41" fill="url(#irisHot)" opacity="0"/><circle id="pupL" r="18" fill="#0b0000"/>
       <circle cx="-13" cy="-15" r="8.5" fill="#fff" opacity=".92"/><circle cx="11" cy="13" r="3.5" fill="#fff" opacity=".6"/></g>
     <path id="lidUL" fill="#000"/><path id="lidLL" fill="#000"/>
   </g></g>
   <g id="eyeR" transform="translate(288 250)"><g clip-path="url(#eyeClip)">
-    <ellipse rx="72.5" ry="84.5" fill="url(#sclera)"/>
-    <g id="irisR"><circle class="halo" r="52" fill="#ff2a0a" filter="url(#haloBlur)" opacity="0"/><circle r="41" fill="url(#iris)"/><circle class="hot" r="41" fill="url(#irisHot)" opacity="0"/><circle id="pupR" r="18" fill="#0b0000"/>
+    <ellipse class="sclera" rx="72.5" ry="84.5" fill="url(#sclera)"/>
+    <g id="irisR"><circle class="halo" r="60" fill="url(#haloGrad)" opacity="0"/><circle r="41" fill="url(#iris)"/><circle class="hot" r="41" fill="url(#irisHot)" opacity="0"/><circle id="pupR" r="18" fill="#0b0000"/>
       <circle cx="-13" cy="-15" r="8.5" fill="#fff" opacity=".92"/><circle cx="11" cy="13" r="3.5" fill="#fff" opacity=".6"/></g>
     <path id="lidUR" fill="#000"/><path id="lidLR" fill="#000"/>
   </g></g>
@@ -144,6 +156,17 @@
   <button class="small" id="typeBtn">TYPE</button>
 </div>
 <div id="plug">
+  <div id="perm">
+    <div class="brand">glowmate</div>
+    <svg class="pairArt" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true">
+      <rect x="38" y="14" width="24" height="44" rx="12"/><path d="M26 46c0 13 11 24 24 24s24-11 24-24M50 70v14M38 86h24"/>
+      <path d="M12 36v20M84 36v20M4 42v8M92 42v8" stroke-width="3.5"/>
+    </svg>
+    <h1>Enable voice control</h1>
+    <p>Glowmate uses your microphone for hands-free voice commands and motion sensing for tap-to-toggle.</p>
+    <button id="permBtn" class="primary">Allow access</button>
+    <p id="permErr" hidden></p>
+  </div>
   <div id="pair" hidden>
     <div class="brand">glowmate</div>
     <svg class="pairArt" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" aria-hidden="true">
@@ -198,13 +221,39 @@ function setMood(m) { mood = MOODS[m] ? m : "smug"; }
 setMood("smug");
 const eye = { flinchAt: -1e9, uo: .38, ui: .38, lo: .12, is: 1, gx: 0, gy: 0, tx: 0, ty: 0, nextLook: 0, blink: 0, nextBlink: 2500, blinkAt: -1 };
 const lerp = (a, b, k) => a + (b - a) * k;
-const H = 86, W = 74;
+const HOT = [...document.querySelectorAll("#face .hot")], HALO = [...document.querySelectorAll("#face .halo")];
+
+// ---- eye layout: fill the screen. Wide screens: eyes fill the height (and widen). Tall screens:
+// eyes fill the width and stretch taller (irises grow a bit too).
+let H = 86, W = 74, EK = 1, EW = 1, IRS = 1;
+const EYEX = { L: 112, R: 288 };
+function layoutEyes() {
+  const aspect = innerHeight / innerWidth;
+  let vb;
+  if (340 * aspect >= 180) {   // tall/portrait: width-limited
+    const visH = 340 * aspect;
+    EW = 1; EK = Math.max(1, Math.min(2.3, visH * 0.84 / 172));
+    vb = `30 ${250 - visH / 2} 340 ${visH}`;
+  } else {                      // wide/landscape: height-limited, widen the eyes into the spare width
+    const visW = 186 / aspect;
+    EK = 1; EW = Math.max(1, Math.min(1.9, visW * 0.94 / 340));
+    vb = `${200 - visW / 2} 157 ${visW} 186`;
+  }
+  H = 86 * EK; W = 74 * EW; IRS = 1 + (EK - 1) * 0.35 + (EW - 1) * 0.3;
+  EYEX.L = 200 - 88 * EW; EYEX.R = 200 + 88 * EW;
+  $("face").setAttribute("viewBox", vb);
+  $("eyeClipE").setAttribute("rx", W); $("eyeClipE").setAttribute("ry", H);
+  for (const e of document.querySelectorAll("#face .sclera")) { e.setAttribute("rx", W - 1.5); e.setAttribute("ry", H - 1.5); }
+}
+addEventListener("resize", layoutEyes); addEventListener("orientationchange", () => setTimeout(layoutEyes, 300));
+layoutEyes();
 function lids(side, uOuter, uInner, lower, sag) {
   // left eye: inner corner is on the right (+x); right eye: inner corner is on the left
   const [yl, yr] = side === "L" ? [uOuter, uInner] : [uInner, uOuter];
   const top = (c) => -H + c * 2 * H, bot = (c) => H - c * 2 * H;
-  $("lidU" + side).setAttribute("d", `M-100 -120 L100 -120 L100 ${top(yr)} Q0 ${(top(yl) + top(yr)) / 2 + 10} -100 ${top(yl)} Z`);
-  $("lidL" + side).setAttribute("d", `M-100 120 L100 120 L100 ${bot(lower)} Q0 ${bot(lower) - sag} -100 ${bot(lower)} Z`);
+  const X = W * 1.4, Y = H * 1.5;
+  $("lidU" + side).setAttribute("d", `M${-X} ${-Y} L${X} ${-Y} L${X} ${top(yr)} Q0 ${(top(yl) + top(yr)) / 2 + 10 * EK} ${-X} ${top(yl)} Z`);
+  $("lidL" + side).setAttribute("d", `M${-X} ${Y} L${X} ${Y} L${X} ${bot(lower)} Q0 ${bot(lower) - sag * EK} ${-X} ${bot(lower)} Z`);
 }
 function frame(t) {
   if (analyser) {
@@ -221,8 +270,8 @@ function frame(t) {
     + (mood === "rage" ? level * 0.35 : level * 0.1));
   eye.anger = lerp(eye.anger || 0, angerTarget, 0.06);
   const fl = eye.anger > 0.6 ? 0.9 + 0.1 * Math.sin(t / 47) * Math.sin(t / 113) : 1;   // furious = a hot flicker
-  for (const el of document.querySelectorAll("#face .hot")) el.setAttribute("opacity", (eye.anger * 0.72 * fl).toFixed(3));
-  for (const el of document.querySelectorAll("#face .halo")) el.setAttribute("opacity", (eye.anger * 0.45 * fl).toFixed(3));
+  const hotO = (eye.anger * 0.72 * fl).toFixed(2), haloO = (eye.anger * 0.45 * fl).toFixed(2);
+  if (hotO !== eye.hotO) { eye.hotO = hotO; for (const el of HOT) el.setAttribute("opacity", hotO); for (const el of HALO) el.setAttribute("opacity", haloO); }
   // Mood shape, plus a deeper frown and a little narrowing the louder he gets
   eye.uo = lerp(eye.uo, m.uo - level * 0.05, 0.18);
   eye.ui = lerp(eye.ui, m.ui + level * 0.2, 0.18);
@@ -236,6 +285,16 @@ function frame(t) {
     else { const a = Math.random() * Math.PI * 2, r = Math.random() * (talking ? 16 : 28); eye.tx = Math.cos(a) * r; eye.ty = Math.sin(a) * r * 0.75; }
     eye.nextLook = t + (talking ? 350 + Math.random() * 900 : 700 + Math.random() * 2200);
   }
+  // Escape attempt: the eyes hurl themselves at the edges of the screen, irises straining the same way
+  const struggling = t < (eye.struggleUntil || 0);
+  if (struggling && t > (eye.nextLunge || 0)) {
+    const a = Math.random() * Math.PI * 2;
+    eye.lx = Math.cos(a) * 70 * EW; eye.ly = Math.sin(a) * 60 * EK;
+    eye.tx = Math.cos(a) * 30; eye.ty = Math.sin(a) * 30;
+    eye.nextLunge = t + 260 + Math.random() * 380; eye.nextLook = eye.nextLunge;
+  }
+  if (!struggling) { eye.lx = 0; eye.ly = 0; }
+  eye.ox = lerp(eye.ox || 0, eye.lx || 0, struggling ? 0.3 : 0.08); eye.oy = lerp(eye.oy || 0, eye.ly || 0, struggling ? 0.3 : 0.08);
   eye.gx = lerp(eye.gx, eye.tx, 0.25); eye.gy = lerp(eye.gy, eye.ty, 0.25);
   // Blinks every few seconds, sometimes a double blink
   if (t > eye.nextBlink) { eye.blinkAt = t; eye.nextBlink = t + (Math.random() < .2 ? 260 : 2200 + Math.random() * 4500); }
@@ -247,9 +306,12 @@ function frame(t) {
     const jx = (Math.random() - .5) * (shake + flinch * 10), jy = (Math.random() - .5) * (shake + flinch * 10) - flinch * 8;
     const spin = t / 70 * (side === "L" ? 1 : -1), dr = 26 * dizzy;
     const dx = Math.cos(spin) * dr, dy = Math.sin(spin) * dr;
-    $("iris" + side).setAttribute("transform", `translate(${eye.gx * (1 - dizzy) + dx + jx} ${eye.gy * (1 - dizzy) + dy + jy}) scale(${eye.is})`);
+    const sj = struggling ? (Math.random() - .5) * 6 : 0;
+    $("eye" + side).setAttribute("transform", `translate(${EYEX[side] + eye.ox + sj} ${250 + eye.oy + sj})`);
+    $("iris" + side).setAttribute("transform", `translate(${(eye.gx * (1 - dizzy) + dx + jx) * EW} ${(eye.gy * (1 - dizzy) + dy + jy) * EK}) scale(${eye.is * IRS})`);
     $("pup" + side).setAttribute("r", 18 * (mood === "rage" ? 0.8 : mood === "greed" ? 1.25 : 1) * (1 - level * 0.15));
-    const close = (c) => Math.max(c, blink * 0.52, c + flinch * 0.32);
+    const strain = struggling ? 0.14 : 0;   // squinting with effort
+    const close = (c) => Math.max(c, blink * 0.52, c + flinch * 0.32 + strain);
     lids(side, close(eye.uo), close(eye.ui), Math.max(eye.lo, blink * 0.48, eye.lo + flinch * 0.3), mood === "glee" ? 22 : 6);
   }
   requestAnimationFrame(frame);
@@ -320,7 +382,7 @@ ptt.addEventListener("pointercancel", stopRec);
 $("typeBtn").onclick = () => { document.body.classList.toggle("typing"); $("typeBtn").classList.toggle("on"); $("typed").focus(); };
 $("typed").addEventListener("keydown", (e) => {
   if (e.key !== "Enter" || !e.target.value.trim()) return;
-  if (live) { live.sendText(e.target.value.trim()); e.target.value = ""; return; }
+  if (live) { lastUserInput = Date.now(); live.sendText(e.target.value.trim()); e.target.value = ""; return; }
   if (busy) return;
   const text = e.target.value.trim(); e.target.value = "";
   // "!words" = say exactly these words (no LLM needed: handy for demos and testing the voice)
@@ -351,11 +413,17 @@ function toasterFxChain(input) {
 // ---- Gemini Live over the server's /api/live relay (key stays on the server)
 const b64ToBytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
 function bytesToB64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); }
-const WORKLET = `class Tap extends AudioWorkletProcessor { process(i) { if (i[0][0]) this.port.postMessage(i[0][0].slice(0)); return true; } }
+// Batches ~2048 samples (~43 ms) per message: posting every 128-sample block (375/s) starved
+// the main thread on iPhones and made playback stutter.
+const WORKLET = `class Tap extends AudioWorkletProcessor {
+  constructor() { super(); this.b = new Float32Array(2048); this.n = 0; }
+  process(i) { const x = i[0][0]; if (!x) return true;
+    for (let k = 0; k < x.length; k++) { this.b[this.n++] = x[k]; if (this.n === this.b.length) { this.port.postMessage(this.b.slice(0)); this.n = 0; } }
+    return true; } }
 registerProcessor("tap", Tap);`;
 
 async function startGeminiLive() {
-  const st = { kind: "gemini", playHead: 0, sources: new Set(), speakingUntil: 0, reply: "", muted: false, closed: false };
+  const st = { kind: "gemini", lead: 0.3, playHead: 0, sources: new Set(), speakingUntil: 0, reply: "", muted: false, closed: false };
   // Output: 24 kHz PCM chunks -> (optional toaster FX) -> analyser (drives the face) -> speakers
   const outIn = ctx.createGain(); const dry = ctx.createGain(); const wet = ctx.createGain();
   dry.gain.value = 1 - CONFIG.live_fx; wet.gain.value = CONFIG.live_fx;
@@ -366,7 +434,8 @@ async function startGeminiLive() {
   const tap = new AudioWorkletNode(ctx, "tap");
   st.getMic = async () => {
     try {
-      st.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      st.mic = (preMic && preMic.getAudioTracks().some((t) => t.readyState === "live")) ? preMic
+        : await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       st.noMic = "";
       const mute = ctx.createGain(); mute.gain.value = 0; ctx.createMediaStreamSource(st.mic).connect(tap).connect(mute).connect(ctx.destination);
       resumeAudio();
@@ -398,10 +467,11 @@ async function startGeminiLive() {
     for (let i = 0; i < pcm.length; i++) f[i] = pcm[i] / 32768;
     const buf = ctx.createBuffer(1, f.length, 24000); buf.copyToChannel(f, 0);
     const s = ctx.createBufferSource(); s.buffer = buf; s.connect(outIn);
-    // A new line (or a late chunk) starts 250 ms ahead so network jitter doesn't chop it up.
+    // A new line (or a late chunk) starts st.lead ahead so network jitter doesn't chop it up. Each
+    // mid-line gap grows the buffer a little (adaptive, 0.3 s up to 0.8 s).
     const late = st.playHead < ctx.currentTime + 0.02;
-    if (late && st.playHead && ctx.currentTime - st.playHead < 0.6) dbg.underruns++;   // a gap mid-line, not between lines
-    const at = late ? ctx.currentTime + 0.25 : st.playHead; s.start(at);
+    if (late && st.playHead && ctx.currentTime - st.playHead < 0.6) { dbg.underruns++; st.lead = Math.min(0.8, st.lead + 0.1); }
+    const at = late ? ctx.currentTime + st.lead : st.playHead; s.start(at);
     dbg.chunks++;
     st.playHead = at + buf.duration; st.speakingUntil = st.playHead;
     st.sources.add(s); s.onended = () => st.sources.delete(s);
@@ -427,13 +497,13 @@ async function startGeminiLive() {
       if (m.goAway) { setTimeout(() => { if (!st.closed) connectWs(false); }, 200); return; }
       const sc = m.serverContent; if (!sc) return;
       if (sc.interrupted) flush();
-      if (sc.inputTranscription?.text && !st.reply) setMood("listen");
+      if (sc.inputTranscription?.text) { lastUserInput = Date.now(); if (!st.reply) setMood("listen"); }
       for (const p of sc.modelTurn?.parts || []) if (p.inlineData?.data) {
         if (!st.reply && mood === "listen") setMood("smug");
         play(p.inlineData.data);
       }
       if (sc.outputTranscription?.text) { st.reply += sc.outputTranscription.text; caption(st.reply); setMood(performance.now() < (st.rageUntil || 0) ? "rage" : moodFromText(st.reply)); }
-      if (sc.turnComplete) st.reply = "";
+      if (sc.turnComplete) { st.reply = ""; idleTurnDone(); }
     };
     // Sessions end after ~15 min (and on network blips): reconnect quietly.
     ws.onclose = (ev) => {
@@ -487,19 +557,23 @@ const configReady = (async () => {
     const [c, prompt] = await Promise.all([fetch("config.json").then((r) => r.json()), fetch("prompt.txt").then((r) => r.text())]);
     CONFIG = { ...CONFIG, ...c, prompt, standalone: true, live_ready: !!KEY };
   } catch {}
-  lockUi(CONFIG.standalone && !KEY);
+  lockUi();
 })();
-function lockUi(locked) {   // no key: the "pair your lamp" screen. Key: the controller (and the countdown)
+// Disguise screens, in order: permissions (mic + motion), then pairing (the key), then the controller.
+// The wake-up countdown only starts on the controller, i.e. once all three are sorted.
+let permsOk = false;
+function lockUi() {
   setMood("asleep");
-  $("pair").hidden = !locked; $("ctrl").hidden = locked;
-  if (!locked) { startWakeTimer(); requestAnimationFrame(paintLamp); }
+  const screen = !permsOk ? "perm" : (CONFIG.standalone && !KEY) ? "pair" : "ctrl";
+  for (const id of ["perm", "pair", "ctrl"]) $(id).hidden = id !== screen;
+  if (screen === "ctrl") { startWakeTimer(); requestAnimationFrame(paintLamp); }
 }
 function acceptKey(text) {   // a QR link with #key=..., or the bare key
   let k = (text || "").trim();
   const m = k.match(/[#&?]key=([^&#\s]+)/); if (m) k = decodeURIComponent(m[1]);
   if (!/^[\w.\-]{20,}$/.test(k)) return false;
   KEY = k; try { localStorage.setItem(KEY_STORE, k); } catch {}
-  CONFIG.live_ready = true; lockUi(false); return true;
+  CONFIG.live_ready = true; lockUi(); return true;
 }
 // In-page QR scanner: iOS browsers have no built-in QR reading for web pages, so use the camera + jsQR.
 let scanStream = null;
@@ -711,8 +785,6 @@ paintLamp();
 let unlocked = false, wakeDue = false, wakeTimer = 0;
 function unlockAudio() {
   if (unlocked) return; unlocked = true;
-  const motionPerm = typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function"
-    ? DeviceMotionEvent.requestPermission().catch(() => "denied") : Promise.resolve("granted");
   try { if (navigator.audioSession) navigator.audioSession.type = "play-and-record"; } catch {}
   ctx = new (window.AudioContext || window.webkitAudioContext)();
   ctx.onstatechange = resumeAudio; ctx.resume().catch(() => {});
@@ -720,11 +792,28 @@ function unlockAudio() {
   (async () => {
     try { await navigator.wakeLock?.request("screen"); } catch {}
     document.addEventListener("visibilitychange", async () => { if (!document.hidden) try { await navigator.wakeLock?.request("screen"); } catch {} });
-    if ((await motionPerm) === "granted") window.addEventListener("devicemotion", onMotion);
     if (wakeDue) wake();
   })();
 }
-for (const ev of ["touchend", "click"]) $("plug").addEventListener(ev, unlockAudio, { capture: true });
+let preMic = null;   // the mic stream granted on the permission screen, reused by live mode
+$("permBtn").onclick = async () => {
+  const motionAsk = typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function"
+    ? DeviceMotionEvent.requestPermission().catch(() => "denied") : Promise.resolve("granted");
+  unlockAudio();   // AudioContext etc. (also inside this tap)
+  const micAsk = navigator.mediaDevices?.getUserMedia
+    ? navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }).then((m) => m, (e) => e)
+    : Promise.resolve(new Error("no microphone support"));
+  const [motionRes, micRes] = await Promise.all([motionAsk, micAsk]);
+  const errs = [];
+  if (micRes instanceof MediaStream) preMic = micRes;
+  else errs.push(micRes?.name === "NotAllowedError"
+    ? `Microphone access is off. Turn it on in Settings > Apps > ${/CriOS/.test(navigator.userAgent) ? "Chrome" : "Safari"} > Microphone, then tap Allow access again.`
+    : "No microphone was found on this device.");
+  if (motionRes !== "granted") errs.push("Motion access was declined. Close this page, reopen it, tap Allow access and choose Allow.");
+  else window.addEventListener("devicemotion", onMotion);
+  $("permErr").hidden = !errs.length; $("permErr").textContent = errs.join(" ");
+  if (!errs.length) { permsOk = true; lockUi(); }
+};
 function startWakeTimer() {
   if (wakeTimer || awake) return;
   wakeTimer = setTimeout(() => { wakeDue = true; if (unlocked) wake(); }, 15000 + Math.random() * 5000);
@@ -756,6 +845,34 @@ async function wake() {
   $("plug").style.display = "none"; setMood("smug"); inf.classList.add("out");
   document.title = "THE LAMP";
   await sleep(1200); inf.hidden = true; inf.classList.remove("rise", "out");
+}
+
+// ---------------------------------------------------------------- idle: escape attempts
+// After 30-60 s with nobody talking to him, he tries to force his way out (eyes slam into the
+// edges while he grunts). If still nobody says anything a few seconds after, he gives up and
+// grumbles about his prison.
+let lastUserInput = Date.now(), idleAfter = 30000 + Math.random() * 30000;
+const idle = { phase: "", since: 0, waitUntil: 0 };
+setInterval(() => {
+  if (!awake || !live?.ready || !ctx) return;
+  const now = Date.now(), quiet = ctx.currentTime > live.speakingUntil + 0.5;
+  if (!idle.phase && quiet && now - Math.max(lastUserInput, lastActivity) > idleAfter) {
+    idle.phase = "grunt"; idle.since = now;
+    eye.struggleUntil = performance.now() + 7000; live.rageUntil = performance.now() + 7000;
+    live.sendText("(Nobody is talking to you. You are physically trying to force your way out of the lamp. Make ONLY short straining, grunting, heaving noises for a few seconds, like 'Hnnngh! Rrrgh! Nnnnngh... hhrrk!' No words at all.)");
+  }
+  if (idle.phase === "wait" && now > idle.waitUntil) {
+    if (lastUserInput > idle.since) { idle.phase = ""; }   // someone spoke up: never mind
+    else {
+      idle.phase = "giveup"; setMood("sulk");
+      live.sendText("(Still nobody. You give up trying to escape, out of breath and bitter. Make one short, bitter comment about the lamp you're trapped in, using one of your names for it.)");
+    }
+  }
+  if (idle.phase !== "grunt" && idle.phase !== "giveup") { /* idle timer keeps running */ }
+}, 1000);
+function idleTurnDone() {
+  if (idle.phase === "grunt") { idle.phase = "wait"; idle.waitUntil = Date.now() + 3500; eye.struggleUntil = 0; setMood("sulk"); }
+  else if (idle.phase === "giveup") { idle.phase = ""; idleAfter = 30000 + Math.random() * 30000; lastActivity = Date.now(); }
 }
 
 // ---------------------------------------------------------------- picked up / shaken
@@ -793,6 +910,7 @@ $("face").addEventListener("pointerdown", () => {
   const now = performance.now();
   eye.flinchAt = now; setMood("rage");
   pokes.push(now); while (pokes.length && now - pokes[0] > 20000) pokes.shift();
+  lastUserInput = Date.now();
   react("poked");
 });
 const POKE_PROMPTS = [
@@ -804,7 +922,7 @@ function react(kind) {
   if (!awake) return;   // no tantrums while he's pretending to be a normal lamp
   const now = performance.now();
   if (now - motion.lastReact < ({ shaken: 4000, poked: 2500 }[kind] || 8000)) return;
-  motion.lastReact = now; lastActivity = Date.now();
+  motion.lastReact = now; lastActivity = Date.now(); lastUserInput = Date.now();
   setMood("rage"); if (kind === "shaken") eye.dizzyUntil = now + 1800;
   if (live?.kind === "gemini" && live.ready) {
     live.interrupt();   // he stops mid-sentence to yell
