@@ -32,6 +32,13 @@
   #plug button { font: bold 22px inherit; padding: 18px 34px; border-radius: 12px;
     border: 2px solid var(--glow); background: #1a0a00; color: var(--hot); }
   #plug p { color: #888; max-width: 80%; font-size: 14px; }
+  #keyBtns { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  #keyBtns[hidden], #scanner[hidden] { display: none; }
+  #pasteKey { color: #888; font-size: 13px; }
+  #scanner { position: absolute; inset: 0; background: #000; z-index: 20; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 16px; color: #ccc; }
+  #scanVideo { width: min(86vw, 420px); aspect-ratio: 1; object-fit: cover; border-radius: 14px; border: 3px solid #e3170c; }
+  #scanner button { font: bold 16px inherit; padding: 12px 26px; border-radius: 10px; background: #222; color: #ccc; border: 1px solid #444; }
   #typebox { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px;
     display: none; gap: 6px; }
   #typebox input { flex: 1; font: 16px inherit; padding: 8px; background: #111; color: #eee; border: 1px solid #444; }
@@ -74,6 +81,12 @@
 <div id="plug">
   <button id="plugBtn">PLUG IN</button>
   <p id="plugHint">Tap to wake the toaster, then just talk to it.</p>
+  <div id="keyBtns" hidden><button id="scanBtn">SCAN KEY</button><a href="#" id="pasteKey">or paste the key</a></div>
+</div>
+<div id="scanner" hidden>
+  <video id="scanVideo" playsinline muted></video>
+  <p id="scanMsg">Point me at the key QR code.</p>
+  <button id="scanCancel">CANCEL</button>
 </div>
 
 <script>
@@ -366,12 +379,54 @@ const configReady = (async () => {
     const [c, prompt] = await Promise.all([fetch("config.json").then((r) => r.json()), fetch("prompt.txt").then((r) => r.text())]);
     CONFIG = { ...CONFIG, ...c, prompt, standalone: true, live_ready: !!KEY };
   } catch {}
-  if (CONFIG.standalone && !KEY) {
-    setMood("asleep");
-    $("plugBtn").disabled = true; $("plugBtn").textContent = "ASLEEP";
-    $("plugHint").textContent = "Scan the key QR code to wake me. If you dare.";
-  }
+  if (CONFIG.standalone && !KEY) lockUi(true);
 })();
+function lockUi(locked) {
+  setMood(locked ? "asleep" : "smug");
+  $("plugBtn").hidden = locked; $("keyBtns").hidden = !locked;
+  $("plugHint").textContent = locked ? "I'm asleep. Scan the key QR code to wake me. If you dare."
+                                     : "Key accepted. Tap to wake the toaster, then just talk to it.";
+}
+function acceptKey(text) {   // a QR link with #key=..., or the bare key
+  let k = (text || "").trim();
+  const m = k.match(/[#&?]key=([^&#\s]+)/); if (m) k = decodeURIComponent(m[1]);
+  if (!/^[\w.\-]{20,}$/.test(k)) return false;
+  KEY = k; try { localStorage.setItem(KEY_STORE, k); } catch {}
+  CONFIG.live_ready = true; lockUi(false); return true;
+}
+// In-page QR scanner: iOS browsers have no built-in QR reading for web pages, so use the camera + jsQR.
+let scanStream = null;
+async function stopScan() { scanStream?.getTracks().forEach((t) => t.stop()); scanStream = null; $("scanner").hidden = true; }
+$("scanCancel").onclick = stopScan;
+$("scanBtn").onclick = async () => {
+  $("scanner").hidden = false; $("scanMsg").textContent = "Point me at the key QR code.";
+  try {
+    if (!window.jsQR) await new Promise((ok, bad) => { const sc = document.createElement("script");
+      sc.src = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"; sc.onload = ok; sc.onerror = () => bad(new Error("couldn't load the QR reader")); document.head.appendChild(sc); });
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+  } catch (e) { $("scanMsg").textContent = "No camera: " + (e.message || e) + ". Use 'paste the key' instead."; return; }
+  const v = $("scanVideo"); v.srcObject = scanStream; await v.play().catch(() => {});
+  const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
+  const tick = () => {
+    if (!scanStream) return;
+    if (v.videoWidth) {
+      const w = 480, h = Math.round(480 * v.videoHeight / v.videoWidth); c.width = w; c.height = h;
+      g.drawImage(v, 0, 0, w, h);
+      const code = jsQR(g.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "dontInvert" });
+      if (code?.data) {
+        if (acceptKey(code.data)) { stopScan(); return; }
+        $("scanMsg").textContent = "That's not my key QR, genius.";
+      }
+    }
+    requestAnimationFrame(tick);
+  };
+  tick();
+};
+$("pasteKey").onclick = (e) => {
+  e.preventDefault();
+  const k = prompt("Paste the Gemini API key (or the key QR's link):");
+  if (k && !acceptKey(k)) alert("That doesn't look like a key.");
+};
 
 async function startLive() {
   if (CONFIG.live === "gemini") return startGeminiLive();
