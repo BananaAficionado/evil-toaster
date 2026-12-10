@@ -1,0 +1,8 @@
+{
+  "live": "gemini",
+  "model": "gemini-4-live",
+  "voice": "Orus",
+  "language": "en-US",
+  "vad_silence_ms": 500,
+  "live_fx": 0.35
+}

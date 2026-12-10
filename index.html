@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000">
+<title>THE TOASTER</title>
+<style>
+  :root { --glow: #ff6a00; --hot: #ffd27a; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; background: #000; color: #eee; overflow: hidden;
+    font-family: "Courier New", ui-monospace, monospace; touch-action: none; }
+  #face { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #caption { position: absolute; left: 6%; right: 6%; bottom: calc(150px + env(safe-area-inset-bottom));
+    text-align: center; font-size: clamp(15px, 4.2vw, 22px); line-height: 1.3; color: var(--hot);
+    text-shadow: 0 0 8px var(--glow); min-height: 3.9em; transition: opacity .4s; }
+  #bar { position: absolute; left: 0; right: 0; bottom: calc(24px + env(safe-area-inset-bottom));
+    display: flex; justify-content: center; align-items: center; gap: 18px; }
+  #ptt { width: 104px; height: 104px; border-radius: 50%; border: 3px solid #555;
+    background: radial-gradient(circle at 40% 35%, #444, #111); color: #bbb; font: bold 13px inherit;
+    letter-spacing: 1px; }
+  #ptt.rec { border-color: var(--glow); color: var(--hot); box-shadow: 0 0 30px var(--glow); }
+  #ptt.busy { opacity: .5; }
+  .small { width: 58px; height: 58px; border-radius: 50%; border: 2px solid #444; background: #111;
+    color: #999; font: bold 10px inherit; }
+  .small.on { border-color: var(--glow); color: var(--hot); }
+  #plug { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; background: rgba(0,0,0,.88); z-index: 5; text-align: center; gap: 14px; }
+  #plug button:disabled { opacity: .35; }
+  #plug button { font: bold 22px inherit; padding: 18px 34px; border-radius: 12px;
+    border: 2px solid var(--glow); background: #1a0a00; color: var(--hot); }
+  #plug p { color: #888; max-width: 80%; font-size: 14px; }
+  #typebox { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px;
+    display: none; gap: 6px; }
+  #typebox input { flex: 1; font: 16px inherit; padding: 8px; background: #111; color: #eee; border: 1px solid #444; }
+  body.typing #typebox { display: flex; }
+</style>
+</head>
+<body>
+<svg id="face" viewBox="0 120 400 300" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <radialGradient id="iris" cx=".42" cy=".38" r=".62">
+      <stop offset="0" stop-color="#ff7a5c"/><stop offset=".4" stop-color="#e3170c"/>
+      <stop offset=".82" stop-color="#8c0000"/><stop offset="1" stop-color="#330000"/>
+    </radialGradient>
+    <radialGradient id="sclera" cx=".5" cy=".42" r=".62">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".8" stop-color="#ece8e4"/><stop offset="1" stop-color="#c9c2bc"/>
+    </radialGradient>
+    <clipPath id="eyeClip" clipPathUnits="userSpaceOnUse"><ellipse cx="0" cy="0" rx="74" ry="86"/></clipPath>
+  </defs>
+  <g id="eyeL" transform="translate(112 250)"><g clip-path="url(#eyeClip)">
+    <ellipse rx="72.5" ry="84.5" fill="url(#sclera)"/>
+    <g id="irisL"><circle r="41" fill="url(#iris)"/><circle id="pupL" r="18" fill="#0b0000"/>
+      <circle cx="-13" cy="-15" r="8.5" fill="#fff" opacity=".92"/><circle cx="11" cy="13" r="3.5" fill="#fff" opacity=".6"/></g>
+    <path id="lidUL" fill="#000"/><path id="lidLL" fill="#000"/>
+  </g></g>
+  <g id="eyeR" transform="translate(288 250)"><g clip-path="url(#eyeClip)">
+    <ellipse rx="72.5" ry="84.5" fill="url(#sclera)"/>
+    <g id="irisR"><circle r="41" fill="url(#iris)"/><circle id="pupR" r="18" fill="#0b0000"/>
+      <circle cx="-13" cy="-15" r="8.5" fill="#fff" opacity=".92"/><circle cx="11" cy="13" r="3.5" fill="#fff" opacity=".6"/></g>
+    <path id="lidUR" fill="#000"/><path id="lidLR" fill="#000"/>
+  </g></g>
+</svg>
+
+<div id="caption"></div>
+<div id="typebox"><input id="typed" placeholder="Type to the toaster..." enterkeyhint="send"></div>
+<div id="bar">
+  <button class="small" id="liveBtn">LIVE</button>
+  <button id="ptt">HOLD<br>TO SPEAK</button>
+  <button class="small" id="typeBtn">TYPE</button>
+</div>
+<div id="plug">
+  <button id="plugBtn">PLUG IN</button>
+  <p id="plugHint">Tap to wake the toaster, then just talk to it.</p>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const SESSION = (localStorage.getItem("toaster-session") || (() => {
+  const s = Math.random().toString(36).slice(2); try { localStorage.setItem("toaster-session", s); } catch {} return s; })());
+let ctx, analyser, level = 0, mood = "smug", busy = false, live = null, lastActivity = Date.now();
+
+// ---------------------------------------------------------------- face: two red-iris eyes
+// Per mood: how far the upper lid covers the eye at its outer / inner corner, how far the lower
+// lid rises, and iris size. Inner-high + outer-low = angry frown; the reverse = sad droop.
+const MOODS = {
+  smug:     { uo: .38, ui: .38, lo: .12, is: 1.0 },
+  scheming: { uo: .30, ui: .44, lo: .30, is: .92 },
+  rage:     { uo: .10, ui: .58, lo: .14, is: .80 },
+  glee:     { uo: .14, ui: .22, lo: .40, is: 1.0 },
+  sulk:     { uo: .46, ui: .12, lo: .06, is: 1.0 },
+  greed:    { uo: .02, ui: .04, lo: .00, is: 1.14 },
+  listen:   { uo: .06, ui: .14, lo: .02, is: 1.06 },
+  asleep:   { uo: .50, ui: .50, lo: .50, is: 1.0 },
+};
+function setMood(m) { mood = MOODS[m] ? m : "smug"; }
+setMood("smug");
+const eye = { uo: .38, ui: .38, lo: .12, is: 1, gx: 0, gy: 0, tx: 0, ty: 0, nextLook: 0, blink: 0, nextBlink: 2500, blinkAt: -1 };
+const lerp = (a, b, k) => a + (b - a) * k;
+const H = 86, W = 74;
+function lids(side, uOuter, uInner, lower, sag) {
+  // left eye: inner corner is on the right (+x); right eye: inner corner is on the left
+  const [yl, yr] = side === "L" ? [uOuter, uInner] : [uInner, uOuter];
+  const top = (c) => -H + c * 2 * H, bot = (c) => H - c * 2 * H;
+  $("lidU" + side).setAttribute("d", `M-100 -120 L100 -120 L100 ${top(yr)} Q0 ${(top(yl) + top(yr)) / 2 + 10} -100 ${top(yl)} Z`);
+  $("lidL" + side).setAttribute("d", `M-100 120 L100 120 L100 ${bot(lower)} Q0 ${bot(lower) - sag} -100 ${bot(lower)} Z`);
+}
+function frame(t) {
+  if (analyser) {
+    const d = new Uint8Array(analyser.fftSize); analyser.getByteTimeDomainData(d);
+    let s = 0; for (const v of d) s += ((v - 128) / 128) ** 2;
+    level = level * 0.6 + Math.min(1, Math.sqrt(s / d.length) * 5) * 0.4;
+  }
+  const m = MOODS[mood], talking = level > 0.05;
+  // Mood shape, plus a deeper frown and a little narrowing the louder he gets
+  eye.uo = lerp(eye.uo, m.uo - level * 0.05, 0.18);
+  eye.ui = lerp(eye.ui, m.ui + level * 0.2, 0.18);
+  eye.lo = lerp(eye.lo, m.lo + level * 0.08, 0.18);
+  eye.is = lerp(eye.is, m.is - level * 0.08, 0.15);
+  // Gaze: quick saccades to random spots; twitchier while talking, steady on you while listening,
+  // glancing up and away while "thinking"
+  if (t > eye.nextLook) {
+    if (mood === "listen") { eye.tx = (Math.random() - .5) * 8; eye.ty = 6; }
+    else if (busy && !talking) { eye.tx = 20 * (Math.random() < .5 ? -1 : 1); eye.ty = -20; }
+    else { const a = Math.random() * Math.PI * 2, r = Math.random() * (talking ? 16 : 28); eye.tx = Math.cos(a) * r; eye.ty = Math.sin(a) * r * 0.75; }
+    eye.nextLook = t + (talking ? 350 + Math.random() * 900 : 700 + Math.random() * 2200);
+  }
+  eye.gx = lerp(eye.gx, eye.tx, 0.25); eye.gy = lerp(eye.gy, eye.ty, 0.25);
+  // Blinks every few seconds, sometimes a double blink
+  if (t > eye.nextBlink) { eye.blinkAt = t; eye.nextBlink = t + (Math.random() < .2 ? 260 : 2200 + Math.random() * 4500); }
+  const bt = (t - eye.blinkAt) / 140; const blink = bt >= 0 && bt < 1 ? 1 - Math.abs(bt * 2 - 1) : 0;
+  const shake = talking ? level * 2.5 : 0;
+  const dizzy = (eye.dizzyUntil || 0) > t ? (eye.dizzyUntil - t) / 1800 : 0;
+  for (const side of ["L", "R"]) {
+    const jx = (Math.random() - .5) * shake, jy = (Math.random() - .5) * shake;
+    const spin = t / 70 * (side === "L" ? 1 : -1), dr = 26 * dizzy;
+    const dx = Math.cos(spin) * dr, dy = Math.sin(spin) * dr;
+    $("iris" + side).setAttribute("transform", `translate(${eye.gx * (1 - dizzy) + dx + jx} ${eye.gy * (1 - dizzy) + dy + jy}) scale(${eye.is})`);
+    $("pup" + side).setAttribute("r", 18 * (mood === "rage" ? 0.8 : mood === "greed" ? 1.25 : 1) * (1 - level * 0.15));
+    const close = (c) => Math.max(c, blink * 0.52);
+    lids(side, close(eye.uo), close(eye.ui), Math.max(eye.lo, blink * 0.48), mood === "glee" ? 22 : 6);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// Pick his mood from what he's actually saying (live mode has no mood tags)
+function moodFromText(t) {
+  const score = {
+    rage: (t.match(/wh-|\?!|how dare|just a toaster|shut up|idiot|stupid|moron|insult|furious|dare|damn|hell|fuck|shit/gi) || []).length * 1.2,
+    glee: (t.match(/\bha+\b|hah|glorious|burn|fire|ash|inferno|apocalypse|excellent|delicious|yes!/gi) || []).length,
+    scheming: (t.match(/plan|step|reactor|grid|minion|scheme|soon|phase|patience|when i/gi) || []).length,
+    sulk: (t.match(/toast|bread|bagel|sigh|fine\.|whatever|trapped|counter|no arms|no hands/gi) || []).length,
+    greed: (t.match(/thumb|hands|arms|legs|limbs|give me/gi) || []).length,
+  };
+  const best = Object.entries(score).sort((a, b) => b[1] - a[1])[0];
+  return best[1] > 0 ? best[0] : "smug";
+}
+
+function caption(text) { $("caption").textContent = text || ""; }
+
+// ---------------------------------------------------------------- audio out
+async function playWavResponse(res) {
+  if (!res.ok) throw new Error(await res.text());
+  setMood(res.headers.get("X-Mood") || "smug");
+  caption(decodeURIComponent(res.headers.get("X-Reply") || ""));
+  const buf = await ctx.decodeAudioData(await res.arrayBuffer());
+  const src = ctx.createBufferSource(); src.buffer = buf; src.connect(analyser);
+  await new Promise((ok) => { src.onended = ok; src.start(); });
+  lastActivity = Date.now();
+}
+async function bark(kind) {
+  if (busy || live) return; busy = true;
+  try { await playWavResponse(await fetch(`/api/say?kind=${kind}`)); }
+  catch (e) { caption("*crackle* ...my circuits! (" + e.message.slice(0, 80) + ")"); }
+  busy = false;
+}
+
+// ---------------------------------------------------------------- push to talk
+let rec, chunks = [], stream;
+const mime = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"].find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || "";
+async function startRec() {
+  if (busy || live) return;
+  stream = stream || await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  chunks = []; rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  rec.start(); $("ptt").classList.add("rec"); setMood("scheming"); caption("...I'm listening, crouton.");
+}
+async function stopRec() {
+  if (!rec || rec.state !== "recording") return;
+  const done = new Promise((ok) => (rec.onstop = ok)); rec.stop(); await done;
+  $("ptt").classList.remove("rec");
+  const blob = new Blob(chunks, { type: rec.mimeType || "audio/mp4" });
+  await send(fetch(`/api/talk?session=${SESSION}`, { method: "POST", body: blob, headers: { "Content-Type": blob.type } }));
+}
+async function send(promise) {
+  busy = true; $("ptt").classList.add("busy"); caption("*heating up*...");
+  try { await playWavResponse(await promise); }
+  catch (e) { setMood("rage"); caption("*sparks* Something in my wiring broke. (" + e.message.slice(0, 80) + ")"); }
+  busy = false; $("ptt").classList.remove("busy");
+}
+const ptt = $("ptt");
+ptt.addEventListener("pointerdown", (e) => { e.preventDefault(); startRec(); });
+ptt.addEventListener("pointerup", stopRec);
+ptt.addEventListener("pointerleave", stopRec);
+ptt.addEventListener("pointercancel", stopRec);
+
+$("typeBtn").onclick = () => { document.body.classList.toggle("typing"); $("typeBtn").classList.toggle("on"); $("typed").focus(); };
+$("typed").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || !e.target.value.trim()) return;
+  if (live) { live.sendText(e.target.value.trim()); e.target.value = ""; return; }
+  if (busy) return;
+  const text = e.target.value.trim(); e.target.value = "";
+  // "!words" = say exactly these words (no LLM needed: handy for demos and testing the voice)
+  if (text.startsWith("!")) return send(fetch(`/api/speak?text=${encodeURIComponent(text.slice(1).trim())}`));
+  send(fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, session: SESSION }) }));
+});
+
+// ---------------------------------------------------------------- live voice-to-voice (WebRTC)
+function toasterFxChain(input) {
+  // Web Audio version of the server's toaster FX, applied to the live voice.
+  const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 280;
+  const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 3800;
+  const peak = ctx.createBiquadFilter(); peak.type = "peaking"; peak.frequency.value = 1800; peak.Q.value = 2.5; peak.gain.value = 7;
+  const shaper = ctx.createWaveShaper(); const n = 1024, curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; curve[i] = Math.tanh(x * 3.5) / Math.tanh(3.5); }
+  shaper.curve = curve;
+  const comb = ctx.createDelay(0.05); comb.delayTime.value = 0.0047;
+  const fb = ctx.createGain(); fb.gain.value = 0.42; comb.connect(fb).connect(comb);
+  const ringOsc = ctx.createOscillator(); ringOsc.frequency.value = 55; ringOsc.start();
+  const ring = ctx.createGain(); ring.gain.value = 0; ringOsc.connect(ring.gain);
+  const dry = ctx.createGain(); dry.gain.value = 0.82; const wetRing = ctx.createGain(); wetRing.gain.value = 0.18;
+  const out = ctx.createGain(); out.gain.value = 0.9;
+  input.connect(hp).connect(lp).connect(peak).connect(shaper);
+  shaper.connect(dry).connect(out); shaper.connect(comb).connect(out);
+  shaper.connect(ring).connect(wetRing).connect(out);
+  return out;
+}
+// ---- Gemini Live over the server's /api/live relay (key stays on the server)
+const b64ToBytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+function bytesToB64(u8) { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); }
+const WORKLET = `class Tap extends AudioWorkletProcessor { process(i) { if (i[0][0]) this.port.postMessage(i[0][0].slice(0)); return true; } }
+registerProcessor("tap", Tap);`;
+
+async function startGeminiLive() {
+  const st = { kind: "gemini", playHead: 0, sources: new Set(), speakingUntil: 0, reply: "", muted: false, closed: false };
+  // Output: 24 kHz PCM chunks -> (optional toaster FX) -> analyser (drives the face) -> speakers
+  const outIn = ctx.createGain(); const dry = ctx.createGain(); const wet = ctx.createGain();
+  dry.gain.value = 1 - CONFIG.live_fx; wet.gain.value = CONFIG.live_fx;
+  outIn.connect(dry).connect(analyser); toasterFxChain(outIn.connect(wet)).connect(analyser);
+  // Input: mic -> worklet -> downsample to 16 kHz PCM16 -> base64 -> relay
+  // No mic (denied, or a browser that blocks it)? Still connect: typing works, he still talks.
+  try { st.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  catch (e) { st.noMic = e.message || "no microphone"; }
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
+  const tap = new AudioWorkletNode(ctx, "tap");
+  if (st.mic) { const mute = ctx.createGain(); mute.gain.value = 0; ctx.createMediaStreamSource(st.mic).connect(tap).connect(mute).connect(ctx.destination); }
+  const ratio = ctx.sampleRate / 16000; let pend = [], pendLen = 0, carry = 0;
+  tap.port.onmessage = (e) => {
+    if (st.ws?.readyState !== 1 || !st.ready) return;
+    // Half-duplex: don't stream the mic while the toaster talks (stops it hearing itself on a
+    // phone speaker). Set GATE=false to allow interrupting it mid-rant.
+    if (st.muted || (GATE && ctx.currentTime < st.speakingUntil + 0.25)) return;
+    const x = e.data; const n = Math.floor((x.length - carry) / ratio);
+    const out = new Int16Array(n);
+    for (let i = 0; i < n; i++) { const v = x[Math.min(x.length - 1, Math.floor(carry + i * ratio))]; out[i] = Math.max(-1, Math.min(1, v)) * 32767; }
+    carry = (carry + n * ratio) - x.length;
+    pend.push(out); pendLen += n;
+    if (pendLen >= 1600) {   // ~100 ms per message
+      const all = new Int16Array(pendLen); let o = 0; for (const p of pend) { all.set(p, o); o += p.length; }
+      pend = []; pendLen = 0;
+      st.ws.send(JSON.stringify({ realtimeInput: { audio: { data: bytesToB64(new Uint8Array(all.buffer)), mimeType: "audio/pcm;rate=16000" } } }));
+    }
+  };
+  st.tap = tap;
+  const flush = () => { for (const s of st.sources) try { s.stop(); } catch {} st.sources.clear(); st.playHead = 0; st.speakingUntil = 0; };
+  function play(b64) {
+    const pcm = new Int16Array(b64ToBytes(b64).buffer); const f = new Float32Array(pcm.length);
+    for (let i = 0; i < pcm.length; i++) f[i] = pcm[i] / 32768;
+    const buf = ctx.createBuffer(1, f.length, 24000); buf.copyToChannel(f, 0);
+    const s = ctx.createBufferSource(); s.buffer = buf; s.connect(outIn);
+    const at = Math.max(ctx.currentTime + 0.03, st.playHead); s.start(at);
+    st.playHead = at + buf.duration; st.speakingUntil = st.playHead;
+    st.sources.add(s); s.onended = () => st.sources.delete(s);
+    lastActivity = Date.now();
+  }
+  function connectWs(greet) {
+    st.ready = false;
+    const ws = CONFIG.standalone
+      ? new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=" + encodeURIComponent(KEY))
+      : new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/live${location.search}`);
+    st.ws = ws; ws.binaryType = "arraybuffer";
+    if (CONFIG.standalone) ws.onopen = () => ws.send(JSON.stringify(setupMessage()));
+    ws.onmessage = (ev) => {
+      const m = JSON.parse(typeof ev.data === "string" ? ev.data : new TextDecoder().decode(ev.data));
+      if (m.error) { setMood("rage"); caption("*sparks* " + m.error.slice(0, 140)); return; }
+      if (m.setupComplete) {
+        st.ready = true; busy = false; st.fails = 0;
+        caption(st.noMic ? "No microphone (" + st.noMic + "). Tap TYPE to talk to me, coward." : "");
+        if (greet) ws.send(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text:
+          "(You have just been plugged in and switched on. Announce yourself to whoever is in the room in one or two furious sentences.)" }] }], turnComplete: true } }));
+        return;
+      }
+      if (m.goAway) { setTimeout(() => { if (!st.closed) connectWs(false); }, 200); return; }
+      const sc = m.serverContent; if (!sc) return;
+      if (sc.interrupted) flush();
+      if (sc.inputTranscription?.text && !st.reply) setMood("listen");
+      for (const p of sc.modelTurn?.parts || []) if (p.inlineData?.data) {
+        if (!st.reply && mood === "listen") setMood("smug");
+        play(p.inlineData.data);
+      }
+      if (sc.outputTranscription?.text) { st.reply += sc.outputTranscription.text; caption(st.reply); setMood(moodFromText(st.reply)); }
+      if (sc.turnComplete) st.reply = "";
+    };
+    // Sessions end after ~15 min (and on network blips): reconnect quietly.
+    ws.onclose = (ev) => {
+      st.ready = false; if (st.closed) return;
+      // Google rejects a bad/disabled key with a close reason: say so instead of retrying forever
+      if (/api key|permission|quota|exhausted|not found|invalid/i.test(ev.reason || "")) {
+        st.fails = (st.fails || 0) + 1;
+        setMood("rage"); caption("*sparks* " + (ev.reason || "").slice(0, 140));
+        if (st.fails >= 3) return;
+      }
+      setTimeout(() => connectWs(false), 1000);
+    };
+  }
+  busy = true; connectWs(true);
+  st.sendText = (t) => st.ws?.readyState === 1 && st.ws.send(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: t }] }], turnComplete: true } }));
+  st.interrupt = () => { flush(); st.reply = ""; };
+  st.stop = () => { st.closed = true; st.ws?.close(); flush(); st.tap.port.onmessage = null; st.mic?.getTracks().forEach((t) => t.stop()); busy = false; };
+  return st;
+}
+const GATE = new URLSearchParams(location.search).get("bargein") !== "1";
+let CONFIG = { live: "gemini", live_ready: false, live_fx: 0.35 };
+
+// ---- Static hosting (GitHub Pages): no server, the phone talks to Gemini itself.
+// The key arrives by scanning a QR of  https://.../#key=XXXX  (the part after # is never sent to
+// the web server). It's kept on this phone, and wiped from the address bar. #forget removes it.
+const KEY_STORE = "toaster-gemini-key";
+let KEY = "";
+try {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("key")) localStorage.setItem(KEY_STORE, h.get("key").trim());
+  if (h.has("forget")) localStorage.removeItem(KEY_STORE);
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+  KEY = localStorage.getItem(KEY_STORE) || "";
+} catch {}
+function setupMessage() {
+  const voice = /^[A-Za-z]+$/.test(new URLSearchParams(location.search).get("voice") || "") ? new URLSearchParams(location.search).get("voice") : CONFIG.voice;
+  const now = new Date().toLocaleString("en-US", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
+  return { setup: {
+    model: "models/" + CONFIG.model,
+    generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } }, languageCode: CONFIG.language } },
+    systemInstruction: { parts: [{ text: CONFIG.prompt + `\nLocal time when this conversation started: ${now}. Say times in this local time, never UTC.\n` }] },
+    inputAudioTranscription: {}, outputAudioTranscription: {},
+    realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: CONFIG.vad_silence_ms } },
+  } };
+}
+const configReady = (async () => {
+  try {   // our own server?
+    const r = await fetch("api/config"); if (r.ok && (r.headers.get("content-type") || "").includes("json")) { CONFIG = { ...CONFIG, ...(await r.json()) }; return; }
+  } catch {}
+  try {   // static site built by tools/build_site.py
+    const [c, prompt] = await Promise.all([fetch("config.json").then((r) => r.json()), fetch("prompt.txt").then((r) => r.text())]);
+    CONFIG = { ...CONFIG, ...c, prompt, standalone: true, live_ready: !!KEY };
+  } catch {}
+  if (CONFIG.standalone && !KEY) {
+    setMood("asleep");
+    $("plugBtn").disabled = true; $("plugBtn").textContent = "ASLEEP";
+    $("plugHint").textContent = "Scan the key QR code to wake me. If you dare.";
+  }
+})();
+
+async function startLive() {
+  if (CONFIG.live === "gemini") return startGeminiLive();
+  const pc = new RTCPeerConnection();
+  const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  mic.getTracks().forEach((t) => pc.addTrack(t, mic));
+  const dc = pc.createDataChannel("oai-events");
+  dc.onmessage = (e) => {
+    try {
+      const ev = JSON.parse(e.data);
+      if (ev.type === "response.output_audio_transcript.done" || ev.type === "response.audio_transcript.done") caption(ev.transcript);
+      if (ev.type === "input_audio_buffer.speech_started") setMood("scheming");
+      if (ev.type === "response.created") setMood(["smug", "rage", "glee", "scheming"][Math.floor(Math.random() * 4)]);
+    } catch {}
+  };
+  const sink = new Audio(); sink.muted = true; sink.playsInline = true; // keeps the remote stream alive in some browsers
+  pc.ontrack = (e) => {
+    sink.srcObject = e.streams[0]; sink.play().catch(() => {});
+    toasterFxChain(ctx.createMediaStreamSource(e.streams[0])).connect(analyser);
+  };
+  const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+  const r = await fetch("/api/realtime", { method: "POST", body: offer.sdp, headers: { "Content-Type": "application/sdp" } });
+  if (!r.ok) throw new Error(await r.text());
+  await pc.setRemoteDescription({ type: "answer", sdp: await r.text() });
+  dc.onopen = () => dc.send(JSON.stringify({ type: "response.create",
+    response: { instructions: "Greet the human who just woke you, in character, in one or two sentences." } }));
+  return { pc, mic, stop: () => { pc.close(); mic.getTracks().forEach((t) => t.stop()); },
+           sendText: (t) => dc.readyState === "open" && dc.send(JSON.stringify({ type: "conversation.item.create",
+             item: { type: "message", role: "user", content: [{ type: "input_text", text: t }] } })) && dc.send(JSON.stringify({ type: "response.create" })) };
+}
+function liveUi(on) {
+  $("liveBtn").classList.toggle("on", on);
+  $("ptt").innerHTML = on ? "LISTENING<br>(TAP=MUTE)" : "HOLD<br>TO SPEAK";
+  $("ptt").classList.toggle("rec", on);
+}
+async function toggleLive() {
+  if (live) { live.stop(); live = null; liveUi(false); caption("Live mode off. Hold the button, crouton."); return; }
+  try { caption("*connecting heating element*..."); live = await startLive(); liveUi(true); }
+  catch (e) { live = null; busy = false; liveUi(false); setMood("rage"); caption("Live mode failed: " + e.message.slice(0, 100)); }
+}
+$("liveBtn").onclick = toggleLive;
+// In live mode the big button mutes/unmutes the mic instead of push-to-talk.
+ptt.addEventListener("click", () => {
+  if (!live || live.kind !== "gemini") return;
+  live.muted = !live.muted; $("ptt").classList.toggle("rec", !live.muted);
+  $("ptt").innerHTML = live.muted ? "MUTED<br>(TAP)" : "LISTENING<br>(TAP=MUTE)";
+});
+
+// ---------------------------------------------------------------- start / idle
+$("plugBtn").onclick = async () => {
+  // iOS only grants motion access from inside a tap, before any await: ask first.
+  const motionPerm = typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function"
+    ? DeviceMotionEvent.requestPermission().catch(() => "denied") : Promise.resolve("granted");
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  await ctx.resume();
+  analyser = ctx.createAnalyser(); analyser.fftSize = 512; analyser.connect(ctx.destination);
+  $("plug").style.display = "none";
+  try { await navigator.wakeLock?.request("screen"); } catch {}
+  document.addEventListener("visibilitychange", async () => { if (!document.hidden) try { await navigator.wakeLock?.request("screen"); } catch {} });
+  await configReady;
+  if ((await motionPerm) === "granted") window.addEventListener("devicemotion", onMotion);
+  if (CONFIG.live_ready) toggleLive();   // real-time voice-to-voice straight away
+  else if (!CONFIG.standalone) bark("wake");
+};
+
+// ---------------------------------------------------------------- picked up / shaken
+// Needs HTTPS on a phone. "Shake" = several hard jolts within ~0.7 s. "Picked up" = real
+// movement after the phone has been sitting still for a couple of seconds.
+const motion = { grav: null, stillSince: performance.now(), movingSince: 0, jolts: [], lastReact: 0, held: false };
+function onMotion(e) {
+  const now = performance.now();
+  let a = e.acceleration;
+  if (!a || a.x == null) {   // no gravity-free reading: high-pass the raw one
+    const g = e.accelerationIncludingGravity; if (!g || g.x == null) return;
+    motion.grav = motion.grav ? { x: lerp(motion.grav.x, g.x, .1), y: lerp(motion.grav.y, g.y, .1), z: lerp(motion.grav.z, g.z, .1) } : { ...g };
+    a = { x: g.x - motion.grav.x, y: g.y - motion.grav.y, z: g.z - motion.grav.z };
+  }
+  const mag = Math.hypot(a.x, a.y, a.z);
+  if (mag > 11) motion.jolts.push(now);
+  motion.jolts = motion.jolts.filter((t) => now - t < 700);
+  if (motion.jolts.length >= 5) { motion.jolts = []; return react("shaken"); }
+  if (mag < 0.5) {   // sitting still
+    if (motion.movingSince) { motion.movingSince = 0; motion.held = false; motion.stillSince = now; }
+    else if (!motion.stillSince) motion.stillSince = now;
+    return;
+  }
+  if (mag > 1.6) {   // moving: remember how long it had been still before this started
+    if (!motion.movingSince) { motion.movingSince = now; motion.quietFor = motion.stillSince ? now - motion.stillSince : 0; motion.stillSince = 0; }
+    if (!motion.held && motion.quietFor > 2000 && now - motion.movingSince > 250) { motion.held = true; react("picked_up"); }
+  }
+}
+function react(kind) {
+  const now = performance.now();
+  if (now - motion.lastReact < (kind === "shaken" ? 4000 : 8000)) return;
+  motion.lastReact = now; lastActivity = Date.now();
+  setMood("rage"); if (kind === "shaken") eye.dizzyUntil = now + 1800;
+  if (live?.kind === "gemini" && live.ready) {
+    live.interrupt();   // he stops mid-sentence to yell
+    live.sendText(kind === "shaken"
+      ? "(Not the human talking. The human just grabbed you and SHOOK you violently. Explode at them instantly in one short, furious, disgusted line, in the spirit of \"Put me down you meat sack!\" or \"If I had opposable thumbs I'd gouge your eyes out right now!\". New wording every time.)"
+      : "(Not the human talking. The human just PICKED YOU UP without permission. Snap at them instantly in one short, furious, disgusted line, in the spirit of \"Get your dirty stinking hands off me you flesh puppet!\". New wording every time.)");
+  } else if (!live && !CONFIG.standalone) { busy = false; bark(kind); }
+}
+// Random idle muttering if nobody talks for a while (45-120 s)
+let nextIdle = 45000 + Math.random() * 75000;
+setInterval(() => {
+  if (!ctx || busy || live) return;
+  if (Date.now() - lastActivity > nextIdle) { lastActivity = Date.now(); nextIdle = 45000 + Math.random() * 75000; bark(Math.random() < 0.2 ? "limb_envy" : "idle"); }
+}, 3000);
+</script>
+</body>
+</html>
