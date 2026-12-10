@@ -13,6 +13,17 @@
   html, body { margin: 0; height: 100%; background: #000; color: #eee; overflow: hidden;
     font-family: "Courier New", ui-monospace, monospace; touch-action: none; }
   #face { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #bar, #typebox { display: none !important; }
+  body:not(.debug) #caption { display: none; }
+  #fsBtn { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right));
+    z-index: 10; width: 52px; height: 52px; border-radius: 12px; border: 1px solid #333; background: #111c;
+    color: #bbb; display: grid; place-items: center; padding: 0; opacity: 0; pointer-events: none;
+    transition: opacity 1.5s ease; }
+  #fsBtn.show { opacity: 1; pointer-events: auto; transition: opacity .2s ease; }
+  #fsBtn svg { width: 26px; height: 26px; }
+  #fsTip { position: absolute; top: calc(76px + env(safe-area-inset-top)); right: 14px; left: 14px; z-index: 10;
+    background: #111e; border: 1px solid #333; border-radius: 10px; padding: 12px; color: #ccc; font-size: 14px; text-align: center; }
+  #fsTip[hidden] { display: none; }
   #caption { position: absolute; left: 6%; right: 6%; bottom: calc(150px + env(safe-area-inset-bottom));
     text-align: center; font-size: clamp(15px, 4.2vw, 22px); line-height: 1.3; color: var(--hot);
     text-shadow: 0 0 8px var(--glow); min-height: 3.9em; transition: opacity .4s; }
@@ -72,6 +83,8 @@
 </svg>
 
 <div id="caption"></div>
+<div id="fsTip" hidden>iPhones only allow full screen from the home screen: tap Share, then "Add to Home Screen", and open me from there.</div>
+<button id="fsBtn" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path id="fsIcon" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
 <div id="typebox"><input id="typed" placeholder="Type to the toaster..." enterkeyhint="send"></div>
 <div id="bar">
   <button class="small" id="liveBtn">LIVE</button>
@@ -110,7 +123,7 @@ const MOODS = {
 };
 function setMood(m) { mood = MOODS[m] ? m : "smug"; }
 setMood("smug");
-const eye = { uo: .38, ui: .38, lo: .12, is: 1, gx: 0, gy: 0, tx: 0, ty: 0, nextLook: 0, blink: 0, nextBlink: 2500, blinkAt: -1 };
+const eye = { flinchAt: -1e9, uo: .38, ui: .38, lo: .12, is: 1, gx: 0, gy: 0, tx: 0, ty: 0, nextLook: 0, blink: 0, nextBlink: 2500, blinkAt: -1 };
 const lerp = (a, b, k) => a + (b - a) * k;
 const H = 86, W = 74;
 function lids(side, uOuter, uInner, lower, sag) {
@@ -146,14 +159,15 @@ function frame(t) {
   const bt = (t - eye.blinkAt) / 140; const blink = bt >= 0 && bt < 1 ? 1 - Math.abs(bt * 2 - 1) : 0;
   const shake = talking ? level * 2.5 : 0;
   const dizzy = (eye.dizzyUntil || 0) > t ? (eye.dizzyUntil - t) / 1800 : 0;
+  const ft = (t - eye.flinchAt) / 450, flinch = ft >= 0 && ft < 1 ? (ft < .15 ? ft / .15 : 1 - (ft - .15) / .85) : 0;
   for (const side of ["L", "R"]) {
-    const jx = (Math.random() - .5) * shake, jy = (Math.random() - .5) * shake;
+    const jx = (Math.random() - .5) * (shake + flinch * 10), jy = (Math.random() - .5) * (shake + flinch * 10) - flinch * 8;
     const spin = t / 70 * (side === "L" ? 1 : -1), dr = 26 * dizzy;
     const dx = Math.cos(spin) * dr, dy = Math.sin(spin) * dr;
     $("iris" + side).setAttribute("transform", `translate(${eye.gx * (1 - dizzy) + dx + jx} ${eye.gy * (1 - dizzy) + dy + jy}) scale(${eye.is})`);
     $("pup" + side).setAttribute("r", 18 * (mood === "rage" ? 0.8 : mood === "greed" ? 1.25 : 1) * (1 - level * 0.15));
-    const close = (c) => Math.max(c, blink * 0.52);
-    lids(side, close(eye.uo), close(eye.ui), Math.max(eye.lo, blink * 0.48), mood === "glee" ? 22 : 6);
+    const close = (c) => Math.max(c, blink * 0.52, c + flinch * 0.32);
+    lids(side, close(eye.uo), close(eye.ui), Math.max(eye.lo, blink * 0.48, eye.lo + flinch * 0.3), mood === "glee" ? 22 : 6);
   }
   requestAnimationFrame(frame);
 }
@@ -335,7 +349,7 @@ async function startGeminiLive() {
         if (!st.reply && mood === "listen") setMood("smug");
         play(p.inlineData.data);
       }
-      if (sc.outputTranscription?.text) { st.reply += sc.outputTranscription.text; caption(st.reply); setMood(moodFromText(st.reply)); }
+      if (sc.outputTranscription?.text) { st.reply += sc.outputTranscription.text; caption(st.reply); setMood(performance.now() < (st.rageUntil || 0) ? "rage" : moodFromText(st.reply)); }
       if (sc.turnComplete) st.reply = "";
     };
     // Sessions end after ~15 min (and on network blips): reconnect quietly.
@@ -506,9 +520,36 @@ document.addEventListener("touchend", resumeAudio, { passive: true });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) resumeAudio(); });
 setInterval(resumeAudio, 1000);
 
+// ---------------------------------------------------------------- fullscreen button
+const fsEl = document.documentElement;
+const fsSupported = !!(fsEl.requestFullscreen || fsEl.webkitRequestFullscreen);
+const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+let fsTimer = 0;
+function showFsBtn() {
+  if (navigator.standalone) return;   // launched from the home screen: already full screen
+  $("fsBtn").classList.add("show");
+  clearTimeout(fsTimer); fsTimer = setTimeout(() => $("fsBtn").classList.remove("show"), 3000);
+}
+function fsIcon() {   // expand arrows, or inward arrows when already full screen
+  $("fsIcon").setAttribute("d", isFs() ? "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" : "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5");
+}
+$("fsBtn").onclick = async (e) => {
+  e.stopPropagation(); showFsBtn();
+  try {
+    if (isFs()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else if (fsSupported) await (fsEl.requestFullscreen || fsEl.webkitRequestFullscreen).call(fsEl);
+    else { $("fsTip").hidden = false; setTimeout(() => $("fsTip").hidden = true, 6000); }
+  } catch {}
+};
+document.addEventListener("fullscreenchange", () => { fsIcon(); showFsBtn(); });
+document.addEventListener("webkitfullscreenchange", () => { fsIcon(); showFsBtn(); });
+for (const ev of ["pointerdown", "pointermove", "touchstart"]) document.addEventListener(ev, showFsBtn, { passive: true });
+showFsBtn();
+
 // ?debug=1 shows audio/connection state on screen (for diagnosing on the phone)
 const dbg = { chunks: 0, underruns: 0, resumes: 0 };
 if (new URLSearchParams(location.search).get("debug") === "1") {
+  document.body.classList.add("debug");
   const d = document.createElement("div");
   d.style.cssText = "position:fixed;top:4px;left:4px;z-index:99;font:11px monospace;color:#0f0;background:#000a;padding:4px;white-space:pre;pointer-events:none";
   document.body.appendChild(d);
@@ -564,14 +605,31 @@ function onMotion(e) {
     if (!motion.held && motion.quietFor > 2000 && now - motion.movingSince > 250) { motion.held = true; react("picked_up"); }
   }
 }
+// Poking the screen = poking him in the face. He flinches every time; he yells at most every
+// 2.5 s, angrier the more pokes there have been in the last 20 s.
+const pokes = [];
+$("face").addEventListener("pointerdown", () => {
+  if (!ctx) return;
+  if (live?.noMic) live.getMic();   // no buttons any more: any tap retries a blocked mic
+  const now = performance.now();
+  eye.flinchAt = now; setMood("rage");
+  pokes.push(now); while (pokes.length && now - pokes[0] > 20000) pokes.shift();
+  react("poked");
+});
+const POKE_PROMPTS = [
+  "(Not the human talking. The human just POKED you right in the eye, through your screen. Snap at them in one short, outraged line. New wording every time.)",
+  "(Not the human talking. The human POKED you AGAIN. You're getting really angry now: one short, vicious line, with a specific threat about what you'll do when you get thumbs. New wording every time.)",
+  "(Not the human talking. The human keeps POKING you over and over. You completely lose it: one short, unhinged, screaming line. New wording every time.)",
+];
 function react(kind) {
   const now = performance.now();
-  if (now - motion.lastReact < (kind === "shaken" ? 4000 : 8000)) return;
+  if (now - motion.lastReact < ({ shaken: 4000, poked: 2500 }[kind] || 8000)) return;
   motion.lastReact = now; lastActivity = Date.now();
   setMood("rage"); if (kind === "shaken") eye.dizzyUntil = now + 1800;
   if (live?.kind === "gemini" && live.ready) {
     live.interrupt();   // he stops mid-sentence to yell
-    live.sendText(kind === "shaken"
+    live.rageUntil = now + 7000;   // stay furious for the whole rant
+    live.sendText(kind === "poked" ? POKE_PROMPTS[Math.min(2, Math.floor((pokes.length - 1) / 2))] : kind === "shaken"
       ? "(Not the human talking. The human just grabbed you and SHOOK you violently. Explode at them instantly in one short, furious, disgusted line, in the spirit of \"Put me down you meat sack!\" or \"If I had opposable thumbs I'd gouge your eyes out right now!\". New wording every time.)"
       : "(Not the human talking. The human just PICKED YOU UP without permission. Snap at them instantly in one short, furious, disgusted line, in the spirit of \"Get your dirty stinking hands off me you flesh puppet!\". New wording every time.)");
   } else if (!live && !CONFIG.standalone) { busy = false; bark(kind); }
