@@ -453,7 +453,7 @@ $("scanBtn").onclick = async () => {
     if (v.videoWidth) {
       const w = 480, h = Math.round(480 * v.videoHeight / v.videoWidth); c.width = w; c.height = h;
       g.drawImage(v, 0, 0, w, h);
-      const code = jsQR(g.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "attemptBoth" }   // the printed codes are white-on-black);
+      const code = jsQR(g.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "attemptBoth" /* printed codes are white-on-black */ });
       if (code?.data) {
         if (acceptKey(code.data)) { stopScan(); return; }
         $("scanMsg").textContent = "That's not my key QR, genius.";
