@@ -66,17 +66,22 @@
     <radialGradient id="sclera" cx=".5" cy=".42" r=".62">
       <stop offset="0" stop-color="#ffffff"/><stop offset=".8" stop-color="#ece8e4"/><stop offset="1" stop-color="#c9c2bc"/>
     </radialGradient>
+    <radialGradient id="irisHot" cx=".45" cy=".42" r=".6">
+      <stop offset="0" stop-color="#fff4c2"/><stop offset=".3" stop-color="#ffa040"/>
+      <stop offset=".7" stop-color="#ff2a0a"/><stop offset="1" stop-color="#ff0000" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="haloBlur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
     <clipPath id="eyeClip" clipPathUnits="userSpaceOnUse"><ellipse cx="0" cy="0" rx="74" ry="86"/></clipPath>
   </defs>
   <g id="eyeL" transform="translate(112 250)"><g clip-path="url(#eyeClip)">
     <ellipse rx="72.5" ry="84.5" fill="url(#sclera)"/>
-    <g id="irisL"><circle r="41" fill="url(#iris)"/><circle id="pupL" r="18" fill="#0b0000"/>
+    <g id="irisL"><circle class="halo" r="52" fill="#ff2a0a" filter="url(#haloBlur)" opacity="0"/><circle r="41" fill="url(#iris)"/><circle class="hot" r="41" fill="url(#irisHot)" opacity="0"/><circle id="pupL" r="18" fill="#0b0000"/>
       <circle cx="-13" cy="-15" r="8.5" fill="#fff" opacity=".92"/><circle cx="11" cy="13" r="3.5" fill="#fff" opacity=".6"/></g>
     <path id="lidUL" fill="#000"/><path id="lidLL" fill="#000"/>
   </g></g>
   <g id="eyeR" transform="translate(288 250)"><g clip-path="url(#eyeClip)">
     <ellipse rx="72.5" ry="84.5" fill="url(#sclera)"/>
-    <g id="irisR"><circle r="41" fill="url(#iris)"/><circle id="pupR" r="18" fill="#0b0000"/>
+    <g id="irisR"><circle class="halo" r="52" fill="#ff2a0a" filter="url(#haloBlur)" opacity="0"/><circle r="41" fill="url(#iris)"/><circle class="hot" r="41" fill="url(#irisHot)" opacity="0"/><circle id="pupR" r="18" fill="#0b0000"/>
       <circle cx="-13" cy="-15" r="8.5" fill="#fff" opacity=".92"/><circle cx="11" cy="13" r="3.5" fill="#fff" opacity=".6"/></g>
     <path id="lidUR" fill="#000"/><path id="lidLR" fill="#000"/>
   </g></g>
@@ -121,6 +126,7 @@ const MOODS = {
   listen:   { uo: .06, ui: .14, lo: .02, is: 1.06 },
   asleep:   { uo: .50, ui: .50, lo: .50, is: 1.0 },
 };
+const GLOW = { rage: .75, glee: .45, greed: .35, scheming: .3, smug: .2, listen: .15, sulk: .1, asleep: 0 };
 function setMood(m) { mood = MOODS[m] ? m : "smug"; }
 setMood("smug");
 const eye = { flinchAt: -1e9, uo: .38, ui: .38, lo: .12, is: 1, gx: 0, gy: 0, tx: 0, ty: 0, nextLook: 0, blink: 0, nextBlink: 2500, blinkAt: -1 };
@@ -140,6 +146,16 @@ function frame(t) {
     level = level * 0.6 + Math.min(1, Math.sqrt(s / d.length) * 5) * 0.4;
   }
   const m = MOODS[mood], talking = level > 0.05;
+  // Anger glow: the irises burn brighter the angrier he is (mood, recent pokes, a rant in
+  // progress, and how loud he's shouting right now).
+  const recentPokes = typeof pokes !== "undefined" ? pokes.filter((p) => t - p < 20000).length : 0;
+  const ranting = live && performance.now() < (live.rageUntil || 0);
+  const angerTarget = Math.min(1, (GLOW[mood] ?? 0.2) + recentPokes * 0.08 + (ranting ? 0.15 : 0)
+    + (mood === "rage" ? level * 0.35 : level * 0.1));
+  eye.anger = lerp(eye.anger || 0, angerTarget, 0.06);
+  const fl = eye.anger > 0.6 ? 0.9 + 0.1 * Math.sin(t / 47) * Math.sin(t / 113) : 1;   // furious = a hot flicker
+  for (const el of document.querySelectorAll("#face .hot")) el.setAttribute("opacity", (eye.anger * 0.72 * fl).toFixed(3));
+  for (const el of document.querySelectorAll("#face .halo")) el.setAttribute("opacity", (eye.anger * 0.45 * fl).toFixed(3));
   // Mood shape, plus a deeper frown and a little narrowing the louder he gets
   eye.uo = lerp(eye.uo, m.uo - level * 0.05, 0.18);
   eye.ui = lerp(eye.ui, m.ui + level * 0.2, 0.18);
